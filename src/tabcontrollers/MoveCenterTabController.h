@@ -33,6 +33,8 @@ constexpr double k_maxOvrasUniverseCenteredTurningOffset = 25000.0;
 //Based on Some RE this is the fallback universe for IMU only tracking universe,
 //it should be constant
 constexpr uint64_t k_vrlinkFallbackUniverse = 424242;
+// meters; zero pose farther than this is treated as a bad read
+constexpr float k_frameMaxZeroPoseDistance = 1000.0f;
 
 class OverlayController;
 
@@ -352,6 +354,7 @@ private:
     void captureInitialPose();
 
     void applyZeroResetRecenter();
+    void applyZeroResetKeepOffsets();
     bool frameDashboardFixApplies() const;
 
     void updateHmdRotationCounter( vr::TrackedDevicePose_t hmdPose,
