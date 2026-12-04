@@ -1,0 +1,46 @@
+name: framedragfix
+
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/framedragfix.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FDF_COMMIT: dc59b14
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get framedragfix source
+        shell: bash
+        run: |
+          git clone https://github.com/information-redacted/framedragfix fdf
+          git -C fdf checkout "$FDF_COMMIT"
+          git -C fdf log -1 --format='%H %ad %s'
+
+      - uses: ilammy/msvc-dev-cmd@v1.13.0
+        with:
+          arch: x64
+
+      - name: Build
+        shell: cmd
+        working-directory: fdf
+        run: |
+          if not exist out mkdir out
+          cl /nologo /c /O1 /Oi /GS- /Gy- /Zl /fp:fast src\cave.c /Foout\cave.obj || exit /b 1
+          python src\gen_cave.py out\cave.obj out\cave_bytes.h || exit /b 1
+          cl /nologo /LD /O2 /EHsc /std:c++17 /MT /W3 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_CRT_SECURE_NO_WARNINGS /I..\third-party\openvr\headers /Iout src\driver.cpp /Foout\ /Fe:driver\framedragfix\bin\win64\driver_framedragfix.dll /link /NOLOGO psapi.lib || exit /b 1
+          copy README.txt driver\README.txt
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: framedragfix-${{ env.FDF_COMMIT }}
+          path: fdf/driver
+          if-no-files-found: error
