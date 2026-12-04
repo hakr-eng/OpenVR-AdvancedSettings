@@ -90,7 +90,7 @@ jobs:
         shell: bash
         run: |
           cmake --install out/build/x64-Release --prefix out/pkg
-          mv out/pkg/bin "out/${{ steps.ver.outputs.name }}"
+          mv out/pkg "out/${{ steps.ver.outputs.name }}"
 
       - uses: actions/upload-artifact@v7.0.2
         with:
