@@ -1,4 +1,5 @@
 #include "MoveCenterTabController.h"
+#include <cmath>
 #include <QQuickWindow>
 #include <QtLogging>
 #include <QtDebug>
@@ -1447,9 +1448,66 @@ void MoveCenterTabController::incomingZeroReset()
         }
         //TODO check if we need this for ARM, I think arm is covered, as we
         //shouldn't relocalize because of special initialization
+
+        //Frame relocalization also sends StandingZeroPoseReset. Keep the
+        //space drag offsets and only rebase onto the new zero pose.
+        m_previousUniverseId = currentUniverse;
+        applyZeroResetKeepOffsets();
+        return;
     }
 
     applyZeroResetRecenter();
+}
+
+//Frame only: adopt the new zero pose from SteamVR but keep current offsets.
+//A broken zero pose (NaN, or far away) is ignored to avoid flinging the floor.
+void MoveCenterTabController::applyZeroResetKeepOffsets()
+{
+    vr::VRChaperoneSetup()->RevertWorkingCopy();
+    vr::HmdMatrix34_t newStanding;
+    vr::HmdMatrix34_t newSeated;
+    const bool standingOk
+        = vr::VRChaperoneSetup()->GetWorkingStandingZeroPoseToRawTrackingPose(
+            &newStanding );
+    const bool seatedOk
+        = vr::VRChaperoneSetup()->GetWorkingSeatedZeroPoseToRawTrackingPose(
+            &newSeated );
+
+    auto poseIsSane = []( const vr::HmdMatrix34_t& m )
+    {
+        for ( int r = 0; r < 3; ++r )
+        {
+            for ( int c = 0; c < 4; ++c )
+            {
+                if ( !std::isfinite( m.m[r][c] ) )
+                {
+                    return false;
+                }
+            }
+            if ( std::abs( m.m[r][3] ) > k_frameMaxZeroPoseDistance )
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    if ( standingOk && poseIsSane( newStanding ) )
+    {
+        m_universeCenterForReset = newStanding;
+    }
+    else
+    {
+        qWarning() << "Frame zero reset: invalid standing zero pose, keeping "
+                      "previous one";
+    }
+    if ( seatedOk && poseIsSane( newSeated ) )
+    {
+        m_seatedCenterForReset = newSeated;
+    }
+    qInfo() << "Frame zero reset: keeping offsets" << m_offsetX << m_offsetY
+            << m_offsetZ << m_rotation;
+    updateSpace( true );
 }
 
 void MoveCenterTabController::applyZeroResetRecenter()
